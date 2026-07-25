@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QPainter, QUndoStack
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsView
 
 from litho.canvas.scene import CanvasScene
+from litho.commands import DeleteItemsCommand, MoveItemsCommand
 
 MIN_ZOOM = 0.1
 MAX_ZOOM = 8.0
@@ -27,6 +28,11 @@ class CanvasView(QGraphicsView):
         self._scene = scene
         self._zoom = 1.0
         self._active_tool = None
+        # Owned here rather than by MainWindow so the view is fully
+        # functional (and testable) on its own — every tool reaches this
+        # via `Tool.undo_stack`, which just reads `self.view.undo_stack`.
+        self.undo_stack = QUndoStack(self)
+        self._drag_start_positions: dict = {}
 
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -89,6 +95,13 @@ class CanvasView(QGraphicsView):
     def mousePressEvent(self, event) -> None:
         if self._is_editing_text() or self._active_tool is None or not self._active_tool.handles_own_events:
             super().mousePressEvent(event)
+            # Taken *after* the default handling so a click that changes
+            # the selection (rather than dragging an already-selected
+            # item) snapshots the item that's actually about to move.
+            scene = self.scene()
+            self._drag_start_positions = (
+                {item: item.pos() for item in scene.selectedItems()} if scene is not None else {}
+            )
             return
         self._active_tool.on_press(self.mapToScene(event.position().toPoint()))
 
@@ -101,8 +114,19 @@ class CanvasView(QGraphicsView):
     def mouseReleaseEvent(self, event) -> None:
         if self._is_editing_text() or self._active_tool is None or not self._active_tool.handles_own_events:
             super().mouseReleaseEvent(event)
+            self._commit_move_if_changed()
             return
         self._active_tool.on_release(self.mapToScene(event.position().toPoint()))
+
+    def _commit_move_if_changed(self) -> None:
+        moved = {
+            item: (old_pos, item.pos())
+            for item, old_pos in self._drag_start_positions.items()
+            if item.pos() != old_pos
+        }
+        self._drag_start_positions = {}
+        if moved:
+            self.undo_stack.push(MoveItemsCommand(moved))
 
     def keyPressEvent(self, event) -> None:
         if not self._is_editing_text() and event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
@@ -114,5 +138,7 @@ class CanvasView(QGraphicsView):
         scene = self.scene()
         if scene is None:
             return
-        for item in scene.selectedItems():
-            scene.removeItem(item)
+        items = scene.selectedItems()
+        if not items:
+            return
+        self.undo_stack.push(DeleteItemsCommand(scene, items))

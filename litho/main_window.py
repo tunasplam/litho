@@ -7,7 +7,7 @@ tools read from when they create new items.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
@@ -55,6 +55,7 @@ class MainWindow(QMainWindow):
         self._build_toolbar_row1()
         self._build_toolbar_row2()
         self._build_canvas()
+        self._build_undo_redo_shortcuts()
         self._connect_canvas_actions()
         self._build_tools()
         self._connect_style_controls()
@@ -75,13 +76,6 @@ class MainWindow(QMainWindow):
         self.format_combo = QComboBox()
         self.format_combo.addItems(EXPORT_FORMATS)
         toolbar.addWidget(self.format_combo)
-
-        toolbar.addSeparator()
-
-        self.action_undo = toolbar.addAction("Undo")
-        self.action_redo = toolbar.addAction("Redo")
-        self.action_undo.setEnabled(False)
-        self.action_redo.setEnabled(False)
 
         toolbar.addWidget(_stretch_spacer())
 
@@ -164,6 +158,22 @@ class MainWindow(QMainWindow):
         self.scene = CanvasScene()
         self.view = CanvasView(self.scene)
         self.setCentralWidget(self.view)
+
+    def _build_undo_redo_shortcuts(self) -> None:
+        # Keyboard shortcuts only, no toolbar buttons — the undo stack
+        # itself lives on CanvasView (litho/canvas/view.py), not here, so
+        # it works standalone in tests too. createUndoAction/createRedoAction
+        # give us actions that self-enable/disable off the stack's state
+        # for free; self.addAction (rather than adding to a toolbar) wires
+        # the shortcut without showing a button anywhere.
+        self.undo_stack = self.view.undo_stack
+        self.action_undo = self.undo_stack.createUndoAction(self, "Undo")
+        self.action_redo = self.undo_stack.createRedoAction(self, "Redo")
+        # NOTE Redo -> CTRL + SHIFT + Z
+        self.action_undo.setShortcuts(QKeySequence.StandardKey.Undo)
+        self.action_redo.setShortcuts(QKeySequence.StandardKey.Redo)
+        self.addAction(self.action_undo)
+        self.addAction(self.action_redo)
 
     def _connect_canvas_actions(self) -> None:
         self.action_open.triggered.connect(self._on_open)

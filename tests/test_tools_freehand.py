@@ -66,3 +66,17 @@ def test_freehand_tool_does_not_use_fill(qtbot):
     assert tool.uses_stroke
     assert tool.uses_size
     assert tool.uses_opacity
+
+
+def test_drawing_a_stroke_is_undoable(qtbot):
+    tool, scene = _tool(qtbot)
+
+    tool.on_press(QPointF(0, 0))
+    tool.on_release(QPointF(20, 20))
+    item = next(i for i in scene.items() if isinstance(i, FreehandItem))
+
+    assert tool.view.undo_stack.canUndo()
+    tool.view.undo_stack.undo()
+    assert item not in scene.items()
+    tool.view.undo_stack.redo()
+    assert item in scene.items()

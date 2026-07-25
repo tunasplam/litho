@@ -6,30 +6,44 @@ adjust their color/size/opacity, and save/export back out (with format
 conversion between PNG/JPG/BMP/etc.).
 
 **Status snapshot** (update this line each session)
-`2026-07-22` — `icons.py` (previously "Not started") now exists: the tool
-row's actions render icons instead of text (Qt's default
-`ToolButtonIconOnly` style — the action's text is kept, so it still shows
-as a hover tooltip). Icons are drawn programmatically with `QPainter`
-rather than shipped as image assets — no icon-library dependency, no
-files to keep in sync with the toolbar, and each is recolored from
-`QApplication.palette()`'s `WindowText` role at build time so they read
-correctly against both light and dark styles. Also added the Rectangle
-tool this session, replacing Polygon's toolbar slot — Polygon was dropped
-from scope entirely (Freehand/Line/Rectangle already cover the need, per
-direct feedback). `RectangleItem` (canvas/items.py) is an unfilled
-`QGraphicsRectItem` (`NoBrush`); `tools/rectangle.py`'s `RectangleTool`
-drags it out the same way `HighlighterTool` drags out a `HighlightItem`,
-but reads Stroke (border color) + Size (border thickness) instead of
-Fill. Every drawing tool is now implemented: Select, Rectangle,
-Line/Arrow/Double-arrow, Freehand, Highlighter, Text box — all with an
-icon, all supporting move/select/delete. Two known, unfixed
-inconsistencies from an earlier style-control audit: arrowheads fill with
-the Stroke color despite being a filled shape, and Highlighter's Opacity
-is capped at a 0.4× multiplier while every other tool applies it
-directly. Next: `commands.py` (undo/redo), then `io.py` (save/export) —
-the two remaining pieces before the app is functionally complete end to
-end. Full session-by-session history lives in §8 (Decisions log) — read
-that for the reasoning behind any specific past choice.
+`2026-07-22` — `commands.py` (undo/redo) is live — keyboard shortcuts
+only (Ctrl+Z / Ctrl+Y and platform variants), no toolbar buttons, per
+direct request. Shipped once already this session with a real bug: Redo
+was wired with `action.setShortcut(QKeySequence.StandardKey.Redo)`
+(singular) — a `StandardKey` commonly maps to *several* valid sequences
+(Redo is both `Ctrl+Y` and `Ctrl+Shift+Z` depending on platform), and
+`setShortcut()` silently keeps only the first one it resolves to. That
+first one isn't stable across environments: testing under the `offscreen`
+QPA platform (used for the whole automated test suite) resolved it to
+`Ctrl+Y`, while the real desktop session runs Wayland, where it resolves
+to `Ctrl+Shift+Z` — so a manual check that passed against `offscreen`
+still shipped a shortcut that didn't match the user's actual desktop.
+Fixed with `setShortcuts()` (plural) passed the whole `StandardKey`,
+which registers *every* binding valid for whatever platform is actually
+running, confirmed by diffing `QKeySequence.keyBindings(...)` output
+between `offscreen` and the real (Wayland) platform directly. `CanvasView`
+(not `MainWindow`) owns the `QUndoStack`, so every tool reaches it via
+`Tool.undo_stack` and the view stays fully testable on its own. Three
+`QUndoCommand`s cover every mutation: `AddItemCommand`,
+`DeleteItemsCommand`, `MoveItemsCommand` (`CanvasView` snapshots selected
+items' positions around a native Select-tool drag and diffs before/after
+to build this one — there's no other hook into Qt's built-in item-drag
+behavior). Text content edits are deliberately *not* undoable — only a
+`TextBoxItem`'s creation is, via a one-shot `on_commit` callback that
+fires the first time a box loses focus with actual text in it, so an
+empty abandoned box never earns an undo step and re-editing an existing
+box never earns a second one. The previously-disabled "Undo"/"Redo"
+toolbar buttons are gone, replaced by
+`QUndoStack.createUndoAction`/`createRedoAction` registered via
+`self.addAction()` — present for the shortcut, absent from the toolbar.
+Everything else from prior sessions (icons, Rectangle tool replacing
+Polygon, every drawing tool implemented) is unchanged — see §8 for that
+history. Two known, unfixed inconsistencies from an earlier style-control
+audit remain open too: arrowheads fill with the Stroke color despite
+being a filled shape, and Highlighter's Opacity is capped at a 0.4×
+multiplier while every other tool applies it directly. Next: `io.py`
+(save/export) is the one remaining piece before the app is functionally
+complete end to end.
 
 ---
 
@@ -76,16 +90,18 @@ component that needs them.
     know how to draw and resize themselves.
   - *Tools* (`tools/`) are small state machines that turn mouse events into
     item creation/edits. One file per tool.
-  - *Commands* (`commands.py`) are `QUndoCommand` subclasses that wrap every
-    mutation (add/move/resize/delete/edit-text), giving us undo/redo via
-    Qt's `QUndoStack` instead of hand-rolled state snapshots.
+  - *Commands* (`commands.py`) are `QUndoCommand` subclasses that wrap
+    scene mutations (add/delete/move), giving us undo/redo via Qt's
+    `QUndoStack` instead of hand-rolled state snapshots. Text *content*
+    edits are the one mutation deliberately left out — only a text box's
+    creation is undoable, not each keystroke; see §8 for why.
 
   This split means adding a new tool later touches two small files instead
   of one large one, and undo/redo isn't bolted on after the fact.
 
 - **`main_window.py` stays thin.** It builds the toolbar UI and forwards
   input to whichever tool is active. It should never need to know *how* a
-  polygon gets drawn.
+  rectangle gets drawn.
 
 - **`io.py` is separate from `canvas/scene.py`.** Loading/saving/format
   conversion is a different concern from scene management and should be
@@ -149,8 +165,9 @@ Two toolbars, both docked at the top (see the interface mockup). No status
 bar, no side panels.
 
 **Row 1 — file / edit / zoom**
-New · Open · Save · export format dropdown (PNG/JPG/BMP) · Undo · Redo ·
-zoom out / percentage / zoom in / fit-to-window
+New · Open · Save · export format dropdown (PNG/JPG/BMP) · zoom out /
+percentage / zoom in / fit-to-window. Undo/Redo are keyboard-shortcut
+only (Ctrl+Z / Ctrl+Y) — no toolbar buttons, by design (see §8).
 
 **Row 2 — tools + contextual properties**
 Select · Rectangle · Line · Arrow · Double-arrow · Freehand · Highlighter ·
@@ -194,7 +211,7 @@ litho`, and committed on its own before moving to the next.
 | `tools/freehand.py` | Done | Drag-to-draw `FreehandItem` (`QGraphicsPathItem`); `on_press` starts the path, `on_move` appends a point per event via `add_point()`. |
 | `tools/highlighter.py` | Done | Drag-to-draw `HighlightItem`; always translucent (`BASE_OPACITY = 0.4`) scaled further by the Opacity control — a highlighter that isn't translucent by default isn't very useful. |
 | `tools/text.py` | Done | Click places a `TextBoxItem` and immediately calls `enter_edit_mode()`. Re-editing an existing box (double-click), cursor placement/selection, and click-away/Esc-to-commit all rely on `CanvasView._is_editing_text()` handing events to Qt's native item dispatch instead of the active tool. |
-| `commands.py` (undo/redo) | Not started | |
+| `commands.py` (undo/redo) | Done | `AddItemCommand`, `DeleteItemsCommand`, `MoveItemsCommand`. `CanvasView` owns the `QUndoStack`; `Tool.undo_stack` reads it via `self.view.undo_stack`. `main_window.py` wires `QUndoStack.createUndoAction`/`createRedoAction` to the standard shortcuts via `self.addAction()` — no toolbar buttons. Text content edits aren't covered, only a `TextBoxItem`'s creation (see the design-principles note in §3). |
 | `io.py` (open/save/convert) | Not started | |
 | `icons.py` | Done | One function per tool action, each drawing a small pictogram with `QPainter` (dashed rect for Select, solid rect for Rectangle, line/arrow/double-arrow, a squiggle for Freehand, a chisel-tip marker for Highlighter, a bold "T" for Text). Recolors from `QApplication.palette()` at build time rather than being baked into fixed-color pixmaps. |
 | CLI image argument (`litho <path>`) | Done | `litho/__main__.py:parse_args`; `MainWindow(initial_image=...)` and `open_image_from_path()` shared with the Open action. |
@@ -428,6 +445,87 @@ litho`, and committed on its own before moving to the next.
   Qt's native rubber-band drag mode — so the icon shows literally what
   the tool does (drag out a selection marquee) rather than a generic
   "this is the default tool" pointer icon.
+- **2026-07-22** — Undo/redo (`commands.py`) implemented as three
+  `QUndoCommand`s covering add/delete/move, on explicit direction that
+  keyboard shortcuts are all that's needed — no toolbar buttons. The
+  previously-scaffolded but disabled "Undo"/"Redo" toolbar actions
+  (present since the very first toolbar layout) were removed rather than
+  left in place unused. `QUndoStack.createUndoAction()` /
+  `createRedoAction()` build actions that self-enable/disable off the
+  stack automatically; `self.addAction()` on `MainWindow` (instead of
+  adding to a toolbar) registers the shortcut without showing a button —
+  the standard Qt pattern for "an action that exists only for its
+  shortcut."
+- **2026-07-22** — Immediately after landing the above, `setShortcut()`
+  (singular) turned out to be the wrong call for a `StandardKey`: it only
+  keeps the *first* of what can be several valid platform bindings.
+  `QKeySequence.keyBindings(StandardKey.Redo)` returns `['Ctrl+Y',
+  'Alt+Shift+Backspace', 'Ctrl+Shift+Z', 'Redo']` under the `offscreen`
+  QPA platform (what the automated test suite runs under) but
+  `['Ctrl+Shift+Z', 'Redo']` under Wayland (the real desktop session) —
+  different platforms, different first entries, so a shortcut that tested
+  fine under `offscreen` (bound to `Ctrl+Y`) didn't match what the actual
+  session expected (`Ctrl+Shift+Z`). Switched both Undo and Redo to
+  `setShortcuts()` (plural), which takes the whole `StandardKey` and
+  registers every binding valid for whatever platform is *actually*
+  running, rather than a single one resolved at code-writing time.
+  Lesson for later manual verification under `offscreen`: matching
+  behavior there is necessary but not sufficient for anything
+  keyboard-shortcut-related — cross-check platform-sensitive bindings
+  (`QKeySequence.keyBindings`, not just `QKeySequence(StandardKey)`)
+  against what the real session reports before calling it verified.
+- **2026-07-22** — The `QUndoStack` lives on `CanvasView`
+  (`self.undo_stack = QUndoStack(self)` in `__init__`), not on
+  `MainWindow`. Every existing tool test constructs a bare `CanvasView`
+  directly, with no `MainWindow` involved — if the stack were owned by
+  the window instead, `Tool.undo_stack` (which every tool now reads via
+  `self.view.undo_stack`) would need `None`-handling for that whole test
+  suite, or every test would need updating to wire one up manually.
+  Owning it on the view instead means it's simply always present,
+  `MainWindow._build_undo_redo_shortcuts()` just reads
+  `self.view.undo_stack` rather than constructing its own, and the two
+  stay trivially in sync since there's only ever one.
+- **2026-07-22** — Every drawing tool's `on_release` now pushes an
+  `AddItemCommand` for the item it already added to the scene directly in
+  `on_press` (for live feedback while still dragging) — `AddItemCommand.
+  redo()` checks `item.scene() is not self._scene` before adding, so
+  pushing it doesn't re-add an item that's already there. Considered
+  having tools *not* add the item to the scene until release and let the
+  command's first `redo()` do it, which would avoid the idempotency
+  check, but that would mean the shape being drawn is invisible while
+  the user is still dragging it into shape — not an option.
+- **2026-07-22** — `TextBoxItem` creation is undoable, but text *content*
+  edits are not — undoing after typing "hello world" into a box removes
+  the whole box, it doesn't step backward through the typing. Also,
+  `TextBoxItem` already deletes itself on blur if left empty (see the
+  2026-07-22 entry above about that) — pushing an `AddItemCommand` at
+  *creation* time (like every other tool) would leave a dangling command
+  on the stack that undoes an item already gone by other means, and worse,
+  redoing it would resurrect an empty, invisible-but-clickable ghost box.
+  Fixed by adding an optional one-shot `on_commit` callback to
+  `TextBoxItem.__init__`: `focusOutEvent` only invokes it (then clears it,
+  so it never fires again for that box) in the branch where the box is
+  *kept* — i.e., the first time it loses focus with real text in it.
+  `TextTool` passes a callback that pushes the `AddItemCommand` at exactly
+  that point. An empty abandoned box never triggers it (removed instead,
+  never touches the undo stack); re-editing an already-committed box
+  later doesn't either (the callback already fired once and cleared
+  itself), so it doesn't earn a second, redundant "add" entry.
+- **2026-07-22** — Move commands come from a before/after position
+  snapshot in `CanvasView`, not from any tool. `SelectTool` doesn't
+  handle its own mouse events (`handles_own_events = False`) — Qt's
+  native `QGraphicsScene` machinery does the actual dragging via each
+  item's `ItemIsMovable` flag, with no hook of ours in that path at all.
+  `CanvasView.mousePressEvent`'s default-routing branch snapshots
+  `{item: item.pos() for item in scene.selectedItems()}` *after* calling
+  `super().mousePressEvent(event)` (not before) — the snapshot has to
+  happen after, so that a click on a not-yet-selected item captures the
+  selection Qt just changed as part of that same press, not the stale
+  selection from before it. `mouseReleaseEvent`'s default-routing branch
+  compares current positions against that snapshot afterward and pushes
+  one `MoveItemsCommand` for whatever actually moved — nothing is pushed
+  for a plain click or a rubber-band-select drag, since no item's
+  position changes in either case.
 
 ---
 

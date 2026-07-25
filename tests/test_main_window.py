@@ -1,6 +1,6 @@
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QPixmap
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QColor, QKeySequence, QPixmap
+from PySide6.QtWidgets import QApplication, QToolBar
 
 from litho.canvas.items import TextBoxItem
 from litho.main_window import MainWindow
@@ -98,6 +98,38 @@ def test_undo_redo_disabled_with_no_history(qtbot):
 
     assert not window.action_undo.isEnabled()
     assert not window.action_redo.isEnabled()
+
+
+def test_undo_redo_shortcuts_are_not_on_any_toolbar_button(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    action_texts = {
+        action.text() for toolbar in window.findChildren(QToolBar) for action in toolbar.actions()
+    }
+    assert "Undo" not in action_texts
+    assert "Redo" not in action_texts
+
+
+def test_undo_and_redo_register_every_platform_shortcut_binding(qtbot):
+    # setShortcut() (singular) keeps only the first of what can be
+    # several valid StandardKey bindings, and which one is "first"
+    # depends on the platform — e.g. Redo resolves to a different
+    # sequence under the offscreen QPA platform this test runs under
+    # than it does on a real desktop session. setShortcuts() (plural)
+    # must be used so every binding valid for whatever platform is
+    # actually running gets registered, not just whichever one a given
+    # test environment happens to resolve first.
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    undo_bindings = QKeySequence.keyBindings(QKeySequence.StandardKey.Undo)
+    redo_bindings = QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)
+    assert len(undo_bindings) > 1
+    assert len(redo_bindings) > 1
+
+    assert window.action_undo.shortcuts() == undo_bindings
+    assert window.action_redo.shortcuts() == redo_bindings
 
 
 def test_default_property_values(qtbot):

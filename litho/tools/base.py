@@ -59,6 +59,10 @@ class Tool:
     def scene(self):
         return self.view.scene()
 
+    @property
+    def undo_stack(self):
+        return self.view.undo_stack
+
     def activate(self) -> None:
         """Called when this tool becomes the active tool."""
 

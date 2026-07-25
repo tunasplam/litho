@@ -9,6 +9,7 @@ from PySide6.QtCore import QLineF, QPointF
 from PySide6.QtWidgets import QGraphicsView
 
 from litho.canvas.items import LineItem
+from litho.commands import AddItemCommand
 from litho.tools.base import Tool
 
 
@@ -45,5 +46,7 @@ class LineTool(Tool):
         self._item.setLine(QLineF(self._origin, scene_pos))
 
     def on_release(self, scene_pos: QPointF) -> None:
+        if self._item is not None:
+            self.undo_stack.push(AddItemCommand(self.scene, self._item))
         self._item = None
         self._origin = None

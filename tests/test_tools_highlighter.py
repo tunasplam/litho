@@ -62,3 +62,17 @@ def test_highlighter_does_not_use_stroke_or_size(qtbot):
     assert not tool.uses_size
     assert tool.uses_fill
     assert tool.uses_opacity
+
+
+def test_drawing_a_highlight_is_undoable(qtbot):
+    tool, scene = _tool(qtbot)
+
+    tool.on_press(QPointF(0, 0))
+    tool.on_release(QPointF(20, 20))
+    item = next(i for i in scene.items() if isinstance(i, HighlightItem))
+
+    assert tool.view.undo_stack.canUndo()
+    tool.view.undo_stack.undo()
+    assert item not in scene.items()
+    tool.view.undo_stack.redo()
+    assert item in scene.items()

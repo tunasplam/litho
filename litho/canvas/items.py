@@ -8,6 +8,7 @@ stay dumb on purpose.
 from __future__ import annotations
 
 import math
+from typing import Callable
 
 from PySide6.QtCore import Qt, QLineF, QPointF, QRectF
 from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPolygonF
@@ -238,7 +239,13 @@ class TextBoxItem(QGraphicsTextItem):
     get placed.
     """
 
-    def __init__(self, pos: QPointF, color: QColor, font_size: int) -> None:
+    def __init__(
+        self,
+        pos: QPointF,
+        color: QColor,
+        font_size: int,
+        on_commit: Callable[["TextBoxItem"], None] | None = None,
+    ) -> None:
         super().__init__()
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
@@ -246,6 +253,12 @@ class TextBoxItem(QGraphicsTextItem):
         self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.set_color(color)
         self.set_font_size(font_size)
+        # Fires once, the first time this box loses focus with actual
+        # text in it — lets TextTool push an undo command for the
+        # creation exactly when it's known to "stick", rather than for
+        # every box that gets clicked-then-abandoned empty, or every
+        # subsequent re-edit of an already-placed box.
+        self._on_commit = on_commit
 
     def set_color(self, color: QColor) -> None:
         self.setDefaultTextColor(color)
@@ -273,8 +286,13 @@ class TextBoxItem(QGraphicsTextItem):
         # An empty box committed with nothing typed into it is just a
         # stray, invisible-but-clickable item — drop it instead of
         # leaving it behind.
-        if not self.toPlainText() and self.scene() is not None:
-            self.scene().removeItem(self)
+        if not self.toPlainText():
+            if self.scene() is not None:
+                self.scene().removeItem(self)
+            return
+        if self._on_commit is not None:
+            callback, self._on_commit = self._on_commit, None
+            callback(self)
 
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape:

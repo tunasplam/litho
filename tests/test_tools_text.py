@@ -60,3 +60,45 @@ def test_text_tool_does_not_use_fill(qtbot):
     assert tool.uses_stroke
     assert tool.uses_size
     assert tool.uses_opacity
+
+
+def test_committing_a_nonempty_box_is_undoable(qtbot):
+    tool, scene = _tool(qtbot, show=True)
+
+    tool.on_press(QPointF(0, 0))
+    item = next(i for i in scene.items() if isinstance(i, TextBoxItem))
+    item.setPlainText("hello")
+    item.clearFocus()  # commits: non-empty, so it sticks and gets pushed
+
+    assert tool.view.undo_stack.canUndo()
+    tool.view.undo_stack.undo()
+    assert item not in scene.items()
+    tool.view.undo_stack.redo()
+    assert item in scene.items()
+
+
+def test_abandoning_an_empty_box_is_not_undoable(qtbot):
+    tool, scene = _tool(qtbot, show=True)
+
+    tool.on_press(QPointF(0, 0))
+    item = next(i for i in scene.items() if isinstance(i, TextBoxItem))
+    item.clearFocus()  # commits: empty, so TextBoxItem removes itself
+
+    assert item not in scene.items()
+    assert not tool.view.undo_stack.canUndo()
+
+
+def test_re_editing_a_committed_box_does_not_push_a_second_add(qtbot):
+    tool, scene = _tool(qtbot, show=True)
+
+    tool.on_press(QPointF(0, 0))
+    item = next(i for i in scene.items() if isinstance(i, TextBoxItem))
+    item.setPlainText("hello")
+    item.clearFocus()
+    assert tool.view.undo_stack.count() == 1
+
+    item.enter_edit_mode()
+    item.setPlainText("hello again")
+    item.clearFocus()
+
+    assert tool.view.undo_stack.count() == 1

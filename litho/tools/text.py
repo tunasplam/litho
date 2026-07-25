@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QGraphicsView
 
 from litho.canvas.items import TextBoxItem
+from litho.commands import AddItemCommand
 from litho.tools.base import Tool
 
 
@@ -25,7 +26,16 @@ class TextTool(Tool):
         self.view.setDragMode(QGraphicsView.DragMode.NoDrag)
 
     def on_press(self, scene_pos: QPointF) -> None:
-        item = TextBoxItem(scene_pos, self.style.stroke_color, self.style.size)
+        item = TextBoxItem(
+            scene_pos, self.style.stroke_color, self.style.size, on_commit=self._on_box_committed
+        )
         item.setOpacity(self.style.opacity_fraction)
         self.scene.addItem(item)
         item.enter_edit_mode()
+
+    def _on_box_committed(self, item: TextBoxItem) -> None:
+        # Fires once, the first time the box loses focus with actual text
+        # in it (see TextBoxItem.focusOutEvent) — an empty box that gets
+        # clicked-then-abandoned never reaches here, so it never earns an
+        # undo step for a box that no longer exists.
+        self.undo_stack.push(AddItemCommand(self.scene, item))
