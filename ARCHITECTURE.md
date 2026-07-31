@@ -18,7 +18,7 @@ root that never built/installed itself, silently no-oping any
 `[project.scripts]` entry on its own. A new `icons.app_icon()` (fixed-color,
 unlike every other icon in that file — see §9) backs both the window icon
 and, rendered to a file by `scripts/render_app_icon.py`, the desktop icon.
-Two known, unfixed cosmetic loose ends remain open, tracked in §10:
+Two known, unfixed cosmetic loose ends remain open:
 arrowheads fill with the Stroke color despite being a filled shape, and
 Highlighter's Opacity is capped at a 0.4× multiplier while every other
 tool applies it directly. Everything else from prior sessions (icons,
@@ -237,5 +237,21 @@ and as the `python main.py` fallback; `uv run litho` and the packaged
 `[project.scripts]` entry in `pyproject.toml` (added alongside a
 `[build-system]` table — the project was previously a uv "virtual" root
 with no build backend, which silently no-ops `[project.scripts]`).
+
+---
+
+## 10. Versioning
+
+`pyproject.toml`'s `version` follows `MAJOR.MEDIUM.MINOR`, bumped by hand
+per release:
+
+| Segment | Bump when | Example |
+|---|---|---|
+| **Major** | A change breaks an existing workflow — a saved/exported file becomes unreadable by an older `litho`, a CLI argument is removed or changes meaning, the install layout moves | Dropping a supported export format |
+| **Medium** | A feature is added; every workflow that worked before still works the same way | A new drawing tool, a new export format |
+| **Minor** | A bug fix, with no workflow change | Fixing the arrowhead fill color |
+
+Currently `1.0.0` — the first version with the app functionally complete
+and packaged for install (§9).
 
 ---
