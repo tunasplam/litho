@@ -6,44 +6,34 @@ adjust their color/size/opacity, and save/export back out (with format
 conversion between PNG/JPG/BMP/etc.).
 
 **Status snapshot** (update this line each session)
-`2026-07-22` — `commands.py` (undo/redo) is live — keyboard shortcuts
-only (Ctrl+Z / Ctrl+Y and platform variants), no toolbar buttons, per
-direct request. Shipped once already this session with a real bug: Redo
-was wired with `action.setShortcut(QKeySequence.StandardKey.Redo)`
-(singular) — a `StandardKey` commonly maps to *several* valid sequences
-(Redo is both `Ctrl+Y` and `Ctrl+Shift+Z` depending on platform), and
-`setShortcut()` silently keeps only the first one it resolves to. That
-first one isn't stable across environments: testing under the `offscreen`
-QPA platform (used for the whole automated test suite) resolved it to
-`Ctrl+Y`, while the real desktop session runs Wayland, where it resolves
-to `Ctrl+Shift+Z` — so a manual check that passed against `offscreen`
-still shipped a shortcut that didn't match the user's actual desktop.
-Fixed with `setShortcuts()` (plural) passed the whole `StandardKey`,
-which registers *every* binding valid for whatever platform is actually
-running, confirmed by diffing `QKeySequence.keyBindings(...)` output
-between `offscreen` and the real (Wayland) platform directly. `CanvasView`
-(not `MainWindow`) owns the `QUndoStack`, so every tool reaches it via
-`Tool.undo_stack` and the view stays fully testable on its own. Three
-`QUndoCommand`s cover every mutation: `AddItemCommand`,
-`DeleteItemsCommand`, `MoveItemsCommand` (`CanvasView` snapshots selected
-items' positions around a native Select-tool drag and diffs before/after
-to build this one — there's no other hook into Qt's built-in item-drag
-behavior). Text content edits are deliberately *not* undoable — only a
-`TextBoxItem`'s creation is, via a one-shot `on_commit` callback that
-fires the first time a box loses focus with actual text in it, so an
-empty abandoned box never earns an undo step and re-editing an existing
-box never earns a second one. The previously-disabled "Undo"/"Redo"
-toolbar buttons are gone, replaced by
-`QUndoStack.createUndoAction`/`createRedoAction` registered via
-`self.addAction()` — present for the shortcut, absent from the toolbar.
-Everything else from prior sessions (icons, Rectangle tool replacing
-Polygon, every drawing tool implemented) is unchanged — see §8 for that
-history. Two known, unfixed inconsistencies from an earlier style-control
-audit remain open too: arrowheads fill with the Stroke color despite
-being a filled shape, and Highlighter's Opacity is capped at a 0.4×
-multiplier while every other tool applies it directly. Next: `io.py`
-(save/export) is the one remaining piece before the app is functionally
-complete end to end.
+`2026-07-25` — `io.py` (open/save/export) is live, which was the one
+remaining piece called out at the end of the last session — the app is
+now functionally complete end to end: open an image, annotate it,
+save/export back out with format conversion. `open_image`/`render_scene`/
+`save_image`/`ensure_extension` cover load, flatten-to-`QImage`, write, and
+extension-safety respectively. `main_window.py`'s New and Save toolbar
+actions (previously built but never wired to anything) now call into it,
+alongside Open, which already existed but used a temporary direct-`QPixmap`
+scaffold that's now replaced by `io.open_image`. Two things worth knowing
+if you're touching this next: (1) `render_scene` has to explicitly
+deselect every item before calling `QGraphicsScene.render()` and reselect
+after, since each item's `paint()` draws its dashed selection outline
+whenever Qt's style option reports `State_Selected` — without the
+deselect/reselect step, an export taken with something selected would bake
+that outline into the saved file. (2) JPG/BMP have no alpha channel, so
+`save_image` composites the flattened image onto opaque white before
+writing either format — most annotation opacity is well under 100%
+(Highlighter's `BASE_OPACITY` is 0.4 alone), so skipping this would save
+visibly wrong colors, not just an edge case. Everything from prior
+sessions (icons, every drawing tool, undo/redo via `commands.py`) is
+unchanged — see §8 for that history. Three known, unfixed loose ends
+remain open: arrowheads fill with the Stroke color despite being a filled
+shape; Highlighter's Opacity is capped at a 0.4× multiplier while every
+other tool applies it directly; and there's no `[project.scripts]` entry
+point yet, so a bare `litho <path>` command is still
+`uv run python -m litho <path>` (§8, 2026-07-21) until packaging (§9)
+happens. With `io.py` landed, what's left is genuinely just packaging
+(PyInstaller/Nuitka, §9) — no more application components are unbuilt.
 
 ---
 
@@ -212,7 +202,7 @@ litho`, and committed on its own before moving to the next.
 | `tools/highlighter.py` | Done | Drag-to-draw `HighlightItem`; always translucent (`BASE_OPACITY = 0.4`) scaled further by the Opacity control — a highlighter that isn't translucent by default isn't very useful. |
 | `tools/text.py` | Done | Click places a `TextBoxItem` and immediately calls `enter_edit_mode()`. Re-editing an existing box (double-click), cursor placement/selection, and click-away/Esc-to-commit all rely on `CanvasView._is_editing_text()` handing events to Qt's native item dispatch instead of the active tool. |
 | `commands.py` (undo/redo) | Done | `AddItemCommand`, `DeleteItemsCommand`, `MoveItemsCommand`. `CanvasView` owns the `QUndoStack`; `Tool.undo_stack` reads it via `self.view.undo_stack`. `main_window.py` wires `QUndoStack.createUndoAction`/`createRedoAction` to the standard shortcuts via `self.addAction()` — no toolbar buttons. Text content edits aren't covered, only a `TextBoxItem`'s creation (see the design-principles note in §3). |
-| `io.py` (open/save/convert) | Not started | |
+| `io.py` (open/save/convert) | Done | `open_image`, `render_scene`, `save_image`, `ensure_extension`. `main_window.py`'s Open/Save actions and `open_image_from_path` now route through it instead of the temporary direct-`QPixmap` scaffolding. |
 | `icons.py` | Done | One function per tool action, each drawing a small pictogram with `QPainter` (dashed rect for Select, solid rect for Rectangle, line/arrow/double-arrow, a squiggle for Freehand, a chisel-tip marker for Highlighter, a bold "T" for Text). Recolors from `QApplication.palette()` at build time rather than being baked into fixed-color pixmaps. |
 | CLI image argument (`litho <path>`) | Done | `litho/__main__.py:parse_args`; `MainWindow(initial_image=...)` and `open_image_from_path()` shared with the Open action. |
 | Test scaffold (`conftest.py`, fixtures) | Partial | `test_main_window.py` in place, using pytest-qt's built-in `qtbot`/`qapp` fixtures directly — no hand-rolled `conftest.py` needed yet. Will add one once tests need shared fixtures (e.g. sample images for `io.py`). |
@@ -526,6 +516,33 @@ litho`, and committed on its own before moving to the next.
   one `MoveItemsCommand` for whatever actually moved — nothing is pushed
   for a plain click or a rubber-band-select drag, since no item's
   position changes in either case.
+- **2026-07-25** — `io.py` built: `open_image` (thin `QPixmap` wrapper,
+  used by both the Open action and the CLI path — the temporary scaffolding
+  called out in the 2026-07-21 entry above is gone now), `render_scene`
+  (flattens background + every annotation into a `QImage` via
+  `QGraphicsScene.render()`), `save_image` (writes that flattened image out
+  in PNG/JPG/BMP), `ensure_extension` (appends the selected format's
+  default extension when the user-typed save path doesn't already end in a
+  valid one for it — `QFileDialog`'s own extension-appending isn't reliable
+  across platforms, especially for JPG's two-extension filter). Also wired
+  up `main_window.py`'s previously-unconnected New and Save actions:
+  New calls a new `CanvasScene.reset()` (clears the background + every
+  item, distinct from `set_image()`'s clear-then-repopulate) and also
+  clears the undo stack and resets zoom to 100% — a blank canvas with a
+  populated undo history or stale zoom level would be a confusing
+  half-reset. Save is a no-op with no image loaded (nothing to flatten),
+  otherwise opens a save dialog filtered on the toolbar's format dropdown,
+  runs the path through `ensure_extension`, and reports failure via a
+  `QMessageBox` rather than failing silently. `render_scene` briefly clears
+  `setSelected(False)` on every selected item before calling
+  `scene.render()` and restores it after — every item's `paint()` only
+  draws its dashed selection outline when Qt's style option reports
+  `State_Selected`, so without this an exported image would carry
+  selection chrome for whatever happened to be selected at save time.
+  JPG/BMP export composites the flattened (possibly-translucent, from
+  partial-opacity annotations) `QImage` onto opaque white first — neither
+  format has an alpha channel, and saving translucent content straight to
+  one produces an undefined or black background depending on the writer.
 
 ---
 

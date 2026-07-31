@@ -7,13 +7,14 @@ tools read from when they create new items.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
     QFileDialog,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from litho import icons
+from litho import icons, io
 from litho.canvas.items import LineItem
 from litho.canvas.scene import CanvasScene
 from litho.canvas.view import CanvasView
@@ -37,10 +38,6 @@ WINDOW_TITLE = "Litho"
 DEFAULT_WINDOW_SIZE = (1200, 800)
 
 EXPORT_FORMATS = ["PNG", "JPG", "BMP"]
-
-# Temporary, pending io.py: Qt's own image plugins are enough to get
-# something on screen while the canvas is being built.
-IMAGE_FILE_FILTER = "Images (*.png *.jpg *.jpeg *.bmp *.webp *.gif)"
 
 DEFAULT_STROKE_COLOR = "#8fb8ff"
 DEFAULT_FILL_COLOR = "#f5c451"
@@ -176,14 +173,21 @@ class MainWindow(QMainWindow):
         self.addAction(self.action_redo)
 
     def _connect_canvas_actions(self) -> None:
+        self.action_new.triggered.connect(self._on_new)
         self.action_open.triggered.connect(self._on_open)
+        self.action_save.triggered.connect(self._on_save)
         self.action_zoom_in.triggered.connect(self.view.zoom_in)
         self.action_zoom_out.triggered.connect(self.view.zoom_out)
         self.action_fit.triggered.connect(self.view.fit_to_window)
         self.view.zoom_changed.connect(self._on_zoom_changed)
 
+    def _on_new(self) -> None:
+        self.scene.reset()
+        self.undo_stack.clear()
+        self.view.set_zoom(1.0)
+
     def _on_open(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Open image", "", IMAGE_FILE_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, "Open image", "", io.OPEN_FILE_FILTER)
         if not path:
             return
         self.open_image_from_path(path)
@@ -192,12 +196,25 @@ class MainWindow(QMainWindow):
         """Load an image into the canvas. Used by both the Open action and
         the `litho <path>` command-line form. Returns whether it worked.
         """
-        pixmap = QPixmap(path)
-        if pixmap.isNull():
+        pixmap = io.open_image(path)
+        if pixmap is None:
             return False
         self.scene.set_image(pixmap)
         self.view.fit_to_window()
         return True
+
+    def _on_save(self) -> None:
+        if not self.scene.has_image:
+            return
+        export_format = self.format_combo.currentText()
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save image", "", io.EXPORT_FILTERS[export_format]
+        )
+        if not path:
+            return
+        path = io.ensure_extension(path, export_format)
+        if not io.save_image(self.scene, path, export_format):
+            QMessageBox.warning(self, "Save failed", f"Could not save image to:\n{path}")
 
     def _on_zoom_changed(self, zoom: float) -> None:
         self.zoom_label.setText(f"{round(zoom * 100)}%")

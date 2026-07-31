@@ -375,6 +375,68 @@ def test_changing_opacity_spin_updates_style(qtbot):
     assert window.style.opacity == 30
 
 
+def test_new_action_clears_image_and_annotations(qtbot, tmp_path):
+    image_path = tmp_path / "sample.png"
+    QPixmap(200, 200).save(str(image_path))
+    window = MainWindow(initial_image=str(image_path))
+    qtbot.addWidget(window)
+
+    window.action_highlighter.trigger()
+    tool = window.view._active_tool
+    tool.on_press(tool.view.mapToScene(10, 10))
+    tool.on_release(tool.view.mapToScene(40, 40))
+    assert window.scene.has_image
+
+    window.action_new.trigger()
+
+    assert not window.scene.has_image
+    assert window.scene.items() == []
+    assert not window.action_undo.isEnabled()
+    assert window.zoom_label.text() == "100%"
+
+
+def test_save_action_without_an_image_does_not_raise(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    window.action_save.trigger()  # should be a no-op, not raise
+
+
+def test_save_writes_the_flattened_image(qtbot, tmp_path, monkeypatch):
+    image_path = tmp_path / "sample.png"
+    QPixmap(50, 50).save(str(image_path))
+    window = MainWindow(initial_image=str(image_path))
+    qtbot.addWidget(window)
+
+    save_path = tmp_path / "exported"
+    monkeypatch.setattr(
+        "litho.main_window.QFileDialog.getSaveFileName",
+        lambda *a, **k: (str(save_path), ""),
+    )
+
+    window._on_save()
+
+    assert (tmp_path / "exported.png").exists()
+
+
+def test_save_appends_extension_for_the_selected_format(qtbot, tmp_path, monkeypatch):
+    image_path = tmp_path / "sample.png"
+    QPixmap(50, 50).save(str(image_path))
+    window = MainWindow(initial_image=str(image_path))
+    qtbot.addWidget(window)
+    window.format_combo.setCurrentText("JPG")
+
+    save_path = tmp_path / "exported"
+    monkeypatch.setattr(
+        "litho.main_window.QFileDialog.getSaveFileName",
+        lambda *a, **k: (str(save_path), ""),
+    )
+
+    window._on_save()
+
+    assert (tmp_path / "exported.jpg").exists()
+
+
 def test_delete_key_removes_selected_item(qtbot, tmp_path):
     image_path = tmp_path / "sample.png"
     QPixmap(200, 200).save(str(image_path))
