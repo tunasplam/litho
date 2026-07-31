@@ -47,6 +47,7 @@ class MainWindow(QMainWindow):
     def __init__(self, initial_image: str | None = None) -> None:
         super().__init__()
         self.setWindowTitle(WINDOW_TITLE)
+        self.setWindowIcon(icons.app_icon())
         self.resize(*DEFAULT_WINDOW_SIZE)
 
         self._build_toolbar_row1()

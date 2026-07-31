@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Litho
+Comment=A minimal image annotation tool
+Exec=litho %f
+Icon=litho
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/jpeg;image/bmp;

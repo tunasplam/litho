@@ -123,6 +123,44 @@ def highlighter_icon() -> QIcon:
     return _finish(pixmap, painter)
 
 
+def app_icon_pixmap(size: int = 256) -> QPixmap:
+    # Unlike the toolbar icons above, this one is a fixed-color mark (not
+    # recolored from the current palette) — it has to look right as a
+    # desktop/taskbar icon rendered outside any running instance of the
+    # app, e.g. by a file manager or window switcher with no palette to ask.
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(size / ICON_SIZE, size / ICON_SIZE)
+
+    painter.setBrush(QColor("#2b2f38"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawRoundedRect(QRectF(0, 0, ICON_SIZE, ICON_SIZE), 4, 4)
+
+    stroke_color = QColor("#8fb8ff")
+    painter.setPen(
+        QPen(stroke_color, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    )
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawRect(QRectF(4, 4, 12, 12))
+
+    fill_color = QColor("#f5c451")
+    tail, tip = QPointF(4, 16), QPointF(16, 4)
+    painter.setPen(QPen(fill_color, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    painter.drawLine(tail, tip)
+    painter.setBrush(fill_color)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawPolygon(_arrowhead(tip, tail))
+
+    painter.end()
+    return pixmap
+
+
+def app_icon() -> QIcon:
+    return QIcon(app_icon_pixmap())
+
+
 def text_icon() -> QIcon:
     color = _icon_color()
     pixmap, painter = _painter(color)

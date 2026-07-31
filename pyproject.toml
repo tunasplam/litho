@@ -8,11 +8,19 @@ dependencies = [
     "pyside6>=6.11.1",
 ]
 
+[project.scripts]
+litho = "litho.__main__:main"
+
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
     "pytest-qt>=4.5.0",
+    "pyinstaller>=6.11.1",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
