@@ -6,4 +6,4 @@ Exec=litho %f
 Icon=litho
 Terminal=false
 Categories=Graphics;2DGraphics;RasterGraphics;
-MimeType=image/png;image/jpeg;image/bmp;
+MimeType=image/png;image/jpeg;image/bmp;image/svg+xml;

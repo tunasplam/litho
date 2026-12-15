@@ -37,7 +37,7 @@ from litho.tools.text import TextTool
 WINDOW_TITLE = "Litho"
 DEFAULT_WINDOW_SIZE = (1200, 800)
 
-EXPORT_FORMATS = ["PNG", "JPG", "BMP"]
+EXPORT_FORMATS = ["PNG", "JPG", "BMP", "SVG"]
 
 DEFAULT_STROKE_COLOR = "#8fb8ff"
 DEFAULT_FILL_COLOR = "#f5c451"
@@ -197,11 +197,14 @@ class MainWindow(QMainWindow):
         """Load an image into the canvas. Used by both the Open action and
         the `litho <path>` command-line form. Returns whether it worked.
         """
-        pixmap = io.open_image(path)
-        if pixmap is None:
+        image = io.open_image(path)
+        if image is None:
             return False
-        self.scene.set_image(pixmap)
+        self.scene.set_image(image)
         self.view.fit_to_window()
+        export_format = io.export_format_for(path)
+        if export_format is not None:
+            self.format_combo.setCurrentText(export_format)
         return True
 
     def _on_save(self) -> None:

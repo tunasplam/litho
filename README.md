@@ -34,5 +34,13 @@ litho path/to.png  # open an image directly
   only the controls relevant to the active tool are enabled.
 - **Undo/redo**: Ctrl+Z / Ctrl+Y.
 - **File**: New, Open, Save, and export with format conversion between
-  PNG/JPG/BMP.
-- **Zoom**: zoom in/out, percentage display, fit-to-window.
+  PNG/JPG/BMP/SVG. Opens PNG/JPG/BMP/WebP/GIF and SVG. SVGs stay vector on
+  the canvas, so they're sharp at any zoom; small ones are laid out with
+  their longer side at 2048 px (which is also their PNG/JPG/BMP export
+  size). SVG export keeps annotations — and an SVG background — as vector
+  shapes and real text; a raster background is embedded as an image.
+- **Zoom**: zoom in/out, percentage display, fit-to-window, Ctrl + mouse
+  wheel (zooms around the cursor).
+- **Navigation**: middle-click drag, or hold Space and left-drag, to pan;
+  mouse wheel scrolls vertically, Shift + wheel horizontally. Transparent
+  areas show a checkerboard on screen (not in exports).

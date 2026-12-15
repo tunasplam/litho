@@ -89,6 +89,7 @@ def test_export_format_defaults_to_png(qtbot):
         "PNG",
         "JPG",
         "BMP",
+        "SVG",
     ]
 
 
@@ -182,6 +183,54 @@ def test_open_image_from_path_rejects_a_missing_file(qtbot, tmp_path):
 
     assert window.open_image_from_path(str(tmp_path / "missing.png")) is False
     assert not window.scene.has_image
+
+
+def test_opening_an_svg_selects_svg_as_the_save_format(qtbot, tmp_path):
+    svg_path = tmp_path / "sample.svg"
+    svg_path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="5" height="5"/></svg>'
+    )
+    window = MainWindow()
+    qtbot.addWidget(window)
+
+    assert window.open_image_from_path(str(svg_path)) is True
+    assert window.format_combo.currentText() == "SVG"
+
+
+def test_opening_a_jpg_selects_jpg_as_the_save_format(qtbot, tmp_path):
+    image_path = tmp_path / "sample.jpg"
+    QPixmap(20, 20).save(str(image_path))
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.format_combo.setCurrentText("SVG")
+
+    window.open_image_from_path(str(image_path))
+
+    assert window.format_combo.currentText() == "JPG"
+
+
+def test_opening_a_format_without_export_support_keeps_the_save_format(qtbot, tmp_path):
+    # WebP: openable, not exportable. (GIF would do too, but Qt can't write
+    # one to set up the test.)
+    image_path = tmp_path / "sample.webp"
+    assert QPixmap(20, 20).save(str(image_path))
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.format_combo.setCurrentText("BMP")
+
+    window.open_image_from_path(str(image_path))
+
+    assert window.format_combo.currentText() == "BMP"
+
+
+def test_failed_open_keeps_the_save_format(qtbot, tmp_path):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.format_combo.setCurrentText("BMP")
+
+    window.open_image_from_path(str(tmp_path / "missing.svg"))
+
+    assert window.format_combo.currentText() == "BMP"
 
 
 def test_constructing_with_initial_image_loads_it(qtbot, tmp_path):
